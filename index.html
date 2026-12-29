@@ -1,0 +1,506 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+  <meta charset="UTF-8">
+
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0,
+        maximum-scale=1.0, user-scalable=no">
+
+  <title>Paralel Levhalar - Elektrik Alanı</title>
+
+  <script src="https://aframe.io/releases/1.2.0/aframe.min.js"></script>
+  <script src="https://raw.githack.com/AR-js-org/AR.js/3.4.5/aframe/build/aframe-ar.js"></script>
+</head>
+
+<body style="margin:0; overflow:hidden; background:black; touch-action:none;">
+
+<a-scene
+  embedded
+  renderer="antialias: true; colorManagement: true"
+  arjs="
+    sourceType: webcam;
+    debugUIEnabled: false;
+    trackingMethod: best;
+  ">
+
+  <a-marker preset="hiro">
+
+    <a-entity id="model">
+
+      <!-- POZİTİF LEVHA -->
+      <a-box
+        position="-0.8 0 0"
+        width="0.12"
+        height="3.2"
+        depth="4.2"
+        color="#d62828"
+        material="metalness:0.75; roughness:0.25;">
+      </a-box>
+
+      <a-box
+        position="-0.725 0 0"
+        width="0.025"
+        height="3.1"
+        depth="4.1"
+        color="#ff5252">
+      </a-box>
+
+      <!-- NEGATİF LEVHA -->
+      <a-box
+        position="0.8 0 0"
+        width="0.12"
+        height="3.2"
+        depth="4.2"
+        color="#1565c0"
+        material="metalness:0.75; roughness:0.25;">
+      </a-box>
+
+      <a-box
+        position="0.725 0 0"
+        width="0.025"
+        height="3.1"
+        depth="4.1"
+        color="#42a5f5">
+      </a-box>
+
+      <!-- LEVHA KENARLARI -->
+      <a-box position="-0.8 1.60 0"
+        width="0.16" height="0.08" depth="4.25"
+        color="#ff6b6b"></a-box>
+
+      <a-box position="-0.8 -1.60 0"
+        width="0.16" height="0.08" depth="4.25"
+        color="#ff6b6b"></a-box>
+
+      <a-box position="0.8 1.60 0"
+        width="0.16" height="0.08" depth="4.25"
+        color="#64b5f6"></a-box>
+
+      <a-box position="0.8 -1.60 0"
+        width="0.16" height="0.08" depth="4.25"
+        color="#64b5f6"></a-box>
+
+      <!-- LEVHA İŞARETLERİ -->
+      <a-text
+        value="POZİTİF (+)"
+        color="#ff5252"
+        align="center"
+        width="3"
+        position="-0.8 1.85 0">
+      </a-text>
+
+      <a-text
+        value="NEGATİF (-)"
+        color="#42a5f5"
+        align="center"
+        width="3"
+        position="0.8 1.85 0">
+      </a-text>
+
+      <!-- POZİTİF ETİKET -->
+      <a-entity position="-0.72 0 2.18">
+        <a-plane width="1.0" height="0.32"
+          color="#8b0000" opacity="0.95"></a-plane>
+
+        <a-text
+          value="POZİTİF (+)"
+          color="white"
+          align="center"
+          position="0 0 0.02"
+          width="3.5">
+        </a-text>
+      </a-entity>
+
+      <!-- NEGATİF ETİKET -->
+      <a-entity position="0.72 0 2.18">
+        <a-plane width="1.0" height="0.32"
+          color="#003c80" opacity="0.95"></a-plane>
+
+        <a-text
+          value="NEGATİF (-)"
+          color="white"
+          align="center"
+          position="0 0 0.02"
+          width="3.5">
+        </a-text>
+      </a-entity>
+
+      <!-- ELEKTRİK ALANI -->
+      <a-entity id="electricField"></a-entity>
+
+    </a-entity>
+
+  </a-marker>
+
+  <a-entity camera></a-entity>
+
+</a-scene>
+
+<script>
+
+const field = document.querySelector("#electricField");
+const model = document.querySelector("#model");
+
+const leftPlate = -0.70;
+const rightPlate = 0.70;
+
+const BLUE = "#2878B8";
+
+
+// ======================================
+// SADECE İÇİ BOŞ ÜÇGEN OK UCU
+// ======================================
+
+function createVectorArrow(position, direction, color, size=1){
+
+  const arrow = document.createElement("a-entity");
+
+  const headLength = 0.10 * size;
+  const headWidth = 0.085 * size;
+
+  // İÇİ BOŞ ÜÇGEN OK UCU
+
+  const shape = new THREE.Shape();
+
+  shape.moveTo(0, 0);
+  shape.lineTo(-headWidth/2, -headLength);
+  shape.lineTo(headWidth/2, -headLength);
+  shape.closePath();
+
+  const geometry = new THREE.ShapeGeometry(shape);
+
+  const edges = new THREE.EdgesGeometry(geometry);
+
+  const material = new THREE.LineBasicMaterial({
+    color: color,
+    linewidth: 2,
+    depthTest: true
+  });
+
+  const triangle = new THREE.LineSegments(edges, material);
+
+  triangle.position.set(0, 0, 0.006);
+
+  arrow.object3D.add(triangle);
+
+  // OKUN KONUMU
+
+  arrow.setAttribute(
+    "position",
+    `${position.x} ${position.y} ${position.z}`
+  );
+
+  // OKUN YÖNÜ
+
+  const quaternion = new THREE.Quaternion();
+
+  quaternion.setFromUnitVectors(
+    new THREE.Vector3(0,1,0),
+    direction.clone().normalize()
+  );
+
+  arrow.object3D.quaternion.copy(quaternion);
+
+  field.appendChild(arrow);
+}
+
+
+// ======================================
+// ÇİZGİ OLUŞTURMA
+// ======================================
+
+function drawLine(points, arrowCount=1){
+
+  if(points.length < 2) return;
+
+  const geometry =
+    new THREE.BufferGeometry().setFromPoints(points);
+
+  const material =
+    new THREE.LineBasicMaterial({
+      color: BLUE,
+      transparent: true,
+      opacity: 1
+    });
+
+  const line = new THREE.Line(geometry,material);
+
+  field.object3D.add(line);
+
+  // HER ÇİZGİDE TEK OK
+
+  const index = Math.floor(
+    (points.length-1)*0.6
+  );
+
+  const p1 = points[index-1];
+  const p2 = points[index];
+
+  const direction =
+    new THREE.Vector3()
+      .subVectors(p2,p1)
+      .normalize();
+
+  createVectorArrow(
+    p2,
+    direction,
+    BLUE,
+    1
+  );
+}
+
+
+// ======================================
+// 1. LEVHALAR ARASINDA DÜZGÜN ALAN
+// ======================================
+
+const verticalLines = 9;
+const depthLines = 7;
+
+for(let i=0; i<verticalLines; i++){
+
+  const y = -1.35 + (2.7/(verticalLines-1))*i;
+
+  for(let j=0; j<depthLines; j++){
+
+    const z = -1.8 + (3.6/(depthLines-1))*j;
+
+    const points = [];
+
+    for(let k=0; k<=40; k++){
+
+      const t = k/40;
+
+      points.push(
+        new THREE.Vector3(
+          leftPlate+(rightPlate-leftPlate)*t,
+          y,
+          z
+        )
+      );
+    }
+
+    drawLine(points,1);
+  }
+}
+
+
+// ======================================
+// 2. ÜSTTEN VE ALTTAN KIVRILAN ÇİZGİLER
+// ======================================
+
+function createCurvedLine(z,side){
+
+  const points = [];
+
+  const segments = 70;
+  const height = 0.8;
+
+  for(let i=0; i<=segments; i++){
+
+    const t = i/segments;
+
+    const x =
+      leftPlate+(rightPlate-leftPlate)*t;
+
+    const curve =
+      height*Math.sin(Math.PI*t);
+
+    const y = side*(1.35+curve);
+
+    points.push(
+      new THREE.Vector3(x,y,z)
+    );
+  }
+
+  drawLine(points,1);
+}
+
+for(let z=-1.5; z<=1.5; z+=1.0){
+
+  createCurvedLine(z,1);
+  createCurvedLine(z,-1);
+}
+
+
+// ======================================
+// 3. YANDAN KIVRILAN ÇİZGİLER
+// ======================================
+
+function createSideCurve(y,side){
+
+  const points = [];
+
+  const segments = 70;
+
+  for(let i=0; i<=segments; i++){
+
+    const t=i/segments;
+
+    const x =
+      leftPlate+(rightPlate-leftPlate)*t;
+
+    const curve =
+      0.8*Math.sin(Math.PI*t);
+
+    const z =
+      side*(1.8+curve);
+
+    points.push(
+      new THREE.Vector3(x,y,z)
+    );
+  }
+
+  drawLine(points,1);
+}
+
+for(let y=-1.0; y<=1.0; y+=1.0){
+
+  createSideCurve(y,1);
+  createSideCurve(y,-1);
+}
+
+
+// ======================================
+// 4. MERKEZDE AYNI MAVİ VEKTÖR
+// ======================================
+
+const centerDirection = new THREE.Vector3(1,0,0);
+
+createVectorArrow(
+  new THREE.Vector3(0,0,0),
+  centerDirection,
+  BLUE,
+  1
+);
+
+
+// ======================================
+// E YAZISI
+// ======================================
+
+const eText = document.createElement("a-text");
+
+eText.setAttribute("value","E");
+eText.setAttribute("color",BLUE);
+eText.setAttribute("width","0.8");
+eText.setAttribute("align","center");
+eText.setAttribute("position","0 0.25 0");
+
+field.appendChild(eText);
+
+
+// ======================================
+// TELEFONDA PARMAKLA DÖNDÜRME VE ZOOM
+// ======================================
+
+let previousX = 0;
+let previousY = 0;
+let previousDistance = 0;
+
+const canvas = document.querySelector("a-scene").canvas;
+
+function getDistance(touches){
+
+  const dx = touches[0].clientX - touches[1].clientX;
+  const dy = touches[0].clientY - touches[1].clientY;
+
+  return Math.sqrt(dx*dx + dy*dy);
+}
+
+canvas.addEventListener("touchstart", function(e){
+
+  e.preventDefault();
+
+  if(e.touches.length === 1){
+
+    previousX = e.touches[0].clientX;
+    previousY = e.touches[0].clientY;
+
+  }
+
+  if(e.touches.length === 2){
+
+    previousDistance = getDistance(e.touches);
+
+  }
+
+},{passive:false});
+
+
+canvas.addEventListener("touchmove", function(e){
+
+  e.preventDefault();
+
+  // TEK PARMAK: DÖNDÜRME
+
+  if(e.touches.length === 1){
+
+    const currentX = e.touches[0].clientX;
+    const currentY = e.touches[0].clientY;
+
+    const dx = currentX - previousX;
+    const dy = currentY - previousY;
+
+    model.object3D.rotation.y += dx * 0.01;
+    model.object3D.rotation.x += dy * 0.01;
+
+    previousX = currentX;
+    previousY = currentY;
+
+  }
+
+  // İKİ PARMAK: YAKINLAŞTIRMA
+
+  if(e.touches.length === 2){
+
+    const currentDistance = getDistance(e.touches);
+
+    const difference = currentDistance - previousDistance;
+
+    let scale = model.object3D.scale.x;
+
+    scale += difference * 0.003;
+
+    scale = Math.max(0.5, Math.min(3, scale));
+
+    model.object3D.scale.set(scale,scale,scale);
+
+    previousDistance = currentDistance;
+
+  }
+
+},{passive:false});
+
+
+canvas.addEventListener("touchend", function(e){
+
+  if(e.touches.length === 1){
+
+    previousX = e.touches[0].clientX;
+    previousY = e.touches[0].clientY;
+
+  }
+
+  if(e.touches.length === 2){
+
+    previousDistance = getDistance(e.touches);
+
+  }
+
+});
+
+
+canvas.addEventListener("touchcancel", function(){
+
+  previousDistance = 0;
+
+});
+
+</script>
+
+</body>
+</html>
